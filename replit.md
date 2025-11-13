@@ -14,15 +14,26 @@ AiSG Enterprise is a comprehensive employee performance management and audit sys
 - Zone-based performance classification (Success/Warning/Critical)
 - Real-time dashboard analytics and trend visualization
 
+## Recent Changes
+
+**November 13, 2025 - Laravel Migration Complete**
+- ✅ Migrated from Node.js/Express backend to Laravel 11 + PHP 8.2
+- ✅ Retained React frontend (no changes to UI/UX)
+- ✅ Implemented Laravel Sanctum authentication with Bearer tokens
+- ✅ Created production deployment configuration for Render.com
+- ✅ All features preserved and enhanced with Laravel's capabilities
+- **Reason**: Team expertise with Laravel framework
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
+Tech stack preference: Laravel (PHP) for backend, React for frontend.
 
 ## System Architecture
 
 ### Technology Stack
 
-**Frontend**:
+**Frontend** (Port 5000):
 - React 18 with TypeScript for type-safe component development
 - Vite for fast development and optimized production builds
 - Wouter for lightweight client-side routing
@@ -31,24 +42,35 @@ Preferred communication style: Simple, everyday language.
 - Tailwind CSS with custom design tokens for modern Gen-Z aesthetic
 - Recharts for data visualization (quarterly performance trends, zone distribution)
 
-**Backend**:
-- Express.js server with TypeScript
-- Session-based authentication using Passport.js with LocalStrategy
-- bcrypt for password hashing (security requirement)
-- PostgreSQL session store (connect-pg-simple) for persistent sessions
-- Multer for Excel file upload handling
-- XLSX (SheetJS) for Excel parsing and data extraction
+**Backend** (Port 8000):
+- Laravel 11 with PHP 8.2 (migrated from Node.js/Express)
+- Laravel Sanctum for API authentication with Bearer tokens
+- Eloquent ORM for database operations
+- bcrypt for password hashing (Laravel built-in)
+- Multer equivalent: Laravel's file upload handling
+- XLSX parsing: PhpSpreadsheet / Laravel Excel
 
 **Database**:
 - PostgreSQL (via Neon serverless) as primary data store
-- Drizzle ORM for type-safe database queries and schema management
+- Eloquent ORM for type-safe database queries
+- Existing schema preserved (no migrations needed)
 - WebSocket connection via Neon for real-time database access
-- UUID primary keys for all entities
 
 **AI Integration** (Optional - controlled by environment variables):
 - OpenAI GPT integration for audit coaching chat
 - Google Gemini as fallback AI provider
 - AI chat history persisted per audit for contextual coaching
+
+**Development**:
+- Dual-server setup: Vite (frontend) + Laravel (backend)
+- Development script: `./scripts/dev.sh`
+- CORS enabled for local cross-origin requests
+
+**Production Deployment**:
+- Platform: Render.com
+- Frontend: Static Site (Vite build)
+- Backend: Web Service (Laravel API with heroku-php-apache2)
+- Database: Render Managed PostgreSQL
 
 ### Database Schema Design
 
