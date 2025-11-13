@@ -10,6 +10,8 @@ import bcrypt from "bcrypt";
 import { loginSchema, registerSchema, insertEmployeeSchema, insertPtSchema, insertCeoUnitSchema, insertBranchSchema, insertPositionSchema, insertMonthlyPerformanceSchema, insertAuditSchema, insertChatMessageSchema } from "@shared/schema";
 import OpenAI from "openai";
 import { GoogleGenAI } from "@google/genai";
+import multer from "multer";
+import * as XLSX from "xlsx";
 
 const PgSession = connectPgSimple(session);
 
@@ -604,6 +606,195 @@ Average Pilar Score: ${[audit.pilar1, audit.pilar2, audit.pilar3, audit.pilar4, 
 
       res.json(assistantMessage);
     } catch (error) {
+      next(error);
+    }
+  });
+
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+
+  app.post("/api/upload", requireAuth, upload.single("file"), async (req: any, res, next) => {
+    try {
+      if (req.user.role !== "super_admin" && req.user.role !== "brm") {
+        return res.status(403).json({ message: "Only Super Admin or BrM can upload Excel" });
+      }
+
+      if (!req.file) {
+        return res.status(400).json({ message: "No file uploaded" });
+      }
+
+      const branchId = req.body.branchId;
+      const period = req.body.period;
+
+      if (req.user.role === "brm" && req.user.branchId !== branchId) {
+        return res.status(403).json({ message: "BrM can only upload for their own branch" });
+      }
+
+      const workbook = XLSX.read(req.file.buffer, { type: "buffer" });
+      const sheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[sheetName];
+      const rows: any[] = XLSX.utils.sheet_to_json(sheet);
+
+      if (rows.length === 0) {
+        return res.status(400).json({ message: "Excel file is empty" });
+      }
+
+      const validationErrors: Array<{ row: number; field?: string; error: string }> = [];
+      const validPositions = ["BC", "SBC", "BsM", "SBM", "EM", "SEM", "VBM", "SVBM", "BrM", "CBO", "CEO"];
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const rowNum = i + 2;
+
+        if (!row.employee_code) {
+          validationErrors.push({ row: rowNum, field: "employee_code", error: "Required" });
+        }
+        if (!row.nama) {
+          validationErrors.push({ row: rowNum, field: "nama", error: "Required" });
+        }
+        if (!row.posisi || !validPositions.includes(row.posisi)) {
+          validationErrors.push({ row: rowNum, field: "posisi", error: "Invalid position" });
+        }
+        if (!row.tgl_lahir) {
+          validationErrors.push({ row: rowNum, field: "tgl_lahir", error: "Required" });
+        }
+        if (row.margin === undefined || row.margin === null || isNaN(Number(row.margin)) || Number(row.margin) < 0) {
+          validationErrors.push({ row: rowNum, field: "margin", error: "Must be numeric >= 0" });
+        }
+        if (row.na === undefined || row.na === null || isNaN(Number(row.na)) || Number(row.na) < 0) {
+          validationErrors.push({ row: rowNum, field: "na", error: "Must be integer >= 0" });
+        }
+      }
+
+      const employeeMap = new Map(rows.map(r => [r.employee_code, r]));
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const rowNum = i + 2;
+
+        if (row.atasan_code && !employeeMap.has(row.atasan_code)) {
+          validationErrors.push({
+            row: rowNum,
+            field: "atasan_code",
+            error: `Manager ${row.atasan_code} not found in Excel`,
+          });
+        }
+      }
+
+      function hasCircularReference(empCode: string, visited = new Set<string>()): boolean {
+        if (visited.has(empCode)) return true;
+        visited.add(empCode);
+        const emp = employeeMap.get(empCode);
+        if (!emp || !emp.atasan_code) return false;
+        return hasCircularReference(emp.atasan_code, visited);
+      }
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const rowNum = i + 2;
+        if (hasCircularReference(row.employee_code)) {
+          validationErrors.push({
+            row: rowNum,
+            error: "Circular reference detected in hierarchy",
+          });
+        }
+      }
+
+      if (validationErrors.length > 0) {
+        return res.status(400).json({
+          status: "validation_failed",
+          totalRows: rows.length,
+          validRows: rows.length - validationErrors.length,
+          errors: validationErrors,
+          preview: rows.slice(0, 10),
+        });
+      }
+
+      let successCount = 0;
+      let errorCount = 0;
+      const errors: Array<{ row: number; error: string }> = [];
+
+      for (const row of rows) {
+        try {
+          const position = await storage.getPositionByCode(row.posisi);
+          if (!position) {
+            errors.push({ row: rows.indexOf(row) + 2, error: `Position ${row.posisi} not found` });
+            errorCount++;
+            continue;
+          }
+
+          let supervisorId = null;
+          if (row.atasan_code) {
+            const supervisor = await storage.getEmployeeByCode(row.atasan_code);
+            supervisorId = supervisor?.id || null;
+          }
+
+          const tanggalLahir = new Date(row.tgl_lahir);
+
+          const employee = await storage.upsertEmployee({
+            employeeCode: row.employee_code,
+            branchId: branchId,
+            positionId: position.id,
+            supervisorId: supervisorId,
+            nama: row.nama,
+            email: row.email || null,
+            tanggalLahir: tanggalLahir,
+            isActive: 1,
+          });
+
+          const existingUser = await storage.getUserByEmployeeId(employee.id);
+
+          if (!existingUser) {
+            const passwordDate = tanggalLahir.toISOString().slice(0, 10).replace(/-/g, "");
+            const hashedPassword = await bcrypt.hash(passwordDate, 10);
+
+            await storage.createUser({
+              username: row.employee_code,
+              password: hashedPassword,
+              role: "employee",
+              employeeId: employee.id,
+              branchId: branchId,
+            });
+          }
+
+          const year = parseInt(period.split("-")[0]);
+          const month = parseInt(period.split("-")[1]);
+
+          await storage.upsertMonthlyPerformance({
+            employeeId: employee.id,
+            year: year,
+            month: month,
+            margin: row.margin.toString(),
+            na: row.na.toString(),
+          });
+
+          successCount++;
+        } catch (error: any) {
+          errors.push({ row: rows.indexOf(row) + 2, error: error.message });
+          errorCount++;
+        }
+      }
+
+      await storage.createUploadLog({
+        branchId: branchId,
+        uploadedBy: req.user.id,
+        period: period,
+        fileName: req.file.originalname,
+        totalRows: rows.length,
+        successRows: successCount,
+        errorRows: errorCount,
+        errors: errors,
+        status: errorCount === 0 ? "success" : errorCount < rows.length ? "partial" : "failed",
+      });
+
+      res.json({
+        status: errorCount === 0 ? "success" : "partial",
+        totalRows: rows.length,
+        successRows: successCount,
+        errorRows: errorCount,
+        errors: errors,
+        message: `${successCount} employees imported successfully`,
+      });
+    } catch (error: any) {
       next(error);
     }
   });

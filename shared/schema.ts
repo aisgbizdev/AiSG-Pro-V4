@@ -65,9 +65,11 @@ export const employees = pgTable("employees", {
   branchId: uuid("branch_id").references(() => branches.id, { onDelete: "cascade" }).notNull(),
   positionId: uuid("position_id").references(() => positions.id).notNull(),
   supervisorId: uuid("supervisor_id").references((): any => employees.id),
+  employeeCode: varchar("employee_code", { length: 50 }).unique(),
   nama: text("nama").notNull(),
   email: text("email").unique(),
   phone: varchar("phone", { length: 20 }),
+  tanggalLahir: timestamp("tanggal_lahir"),
   joinDate: timestamp("join_date"),
   isActive: integer("is_active").default(1).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -184,9 +186,12 @@ export const auditsRelations = relations(audits, ({ one, many }) => ({
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
   employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "cascade" }).unique(),
+  branchId: uuid("branch_id").references(() => branches.id),
   username: varchar("username", { length: 50 }).notNull().unique(),
   password: text("password").notNull(),
   role: varchar("role", { length: 20 }).notNull().default("employee"),
+  mustChangePassword: integer("must_change_password").default(1).notNull(),
+  lastPasswordChange: timestamp("last_password_change"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -212,6 +217,51 @@ export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
   }),
 }));
 
+export const uploadLogs = pgTable("upload_logs", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  branchId: uuid("branch_id").references(() => branches.id, { onDelete: "cascade" }).notNull(),
+  uploadedBy: uuid("uploaded_by").references(() => users.id).notNull(),
+  period: varchar("period", { length: 7 }).notNull(),
+  fileName: varchar("file_name", { length: 255 }),
+  totalRows: integer("total_rows"),
+  successRows: integer("success_rows"),
+  errorRows: integer("error_rows"),
+  errors: jsonb("errors"),
+  status: varchar("status", { length: 20 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const uploadLogsRelations = relations(uploadLogs, ({ one }) => ({
+  branch: one(branches, {
+    fields: [uploadLogs.branchId],
+    references: [branches.id],
+  }),
+  uploader: one(users, {
+    fields: [uploadLogs.uploadedBy],
+    references: [users.id],
+  }),
+}));
+
+export const securityQuestions = pgTable("security_questions", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }).notNull().unique(),
+  question1: varchar("question_1", { length: 255 }).notNull(),
+  answer1: text("answer_1").notNull(),
+  question2: varchar("question_2", { length: 255 }).notNull(),
+  answer2: text("answer_2").notNull(),
+  question3: varchar("question_3", { length: 255 }).notNull(),
+  answer3: text("answer_3").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const securityQuestionsRelations = relations(securityQuestions, ({ one }) => ({
+  user: one(users, {
+    fields: [securityQuestions.userId],
+    references: [users.id],
+  }),
+}));
+
 export const insertPtSchema = createInsertSchema(pts).omit({ id: true, createdAt: true });
 export const insertCeoUnitSchema = createInsertSchema(ceoUnits).omit({ id: true, createdAt: true });
 export const insertBranchSchema = createInsertSchema(branches).omit({ id: true, createdAt: true });
@@ -234,8 +284,10 @@ export const insertAuditSchema = createInsertSchema(audits).omit({
   ews: true,
   magicSection: true,
 });
-export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, mustChangePassword: true, lastPasswordChange: true });
 export const insertChatMessageSchema = createInsertSchema(chatMessages).omit({ id: true, createdAt: true });
+export const insertUploadLogSchema = createInsertSchema(uploadLogs).omit({ id: true, createdAt: true });
+export const insertSecurityQuestionSchema = createInsertSchema(securityQuestions).omit({ id: true, createdAt: true, updatedAt: true });
 
 export const loginSchema = z.object({
   username: z.string().min(3).max(50),
@@ -266,5 +318,9 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type ChatMessage = typeof chatMessages.$inferSelect;
 export type InsertChatMessage = z.infer<typeof insertChatMessageSchema>;
+export type UploadLog = typeof uploadLogs.$inferSelect;
+export type InsertUploadLog = z.infer<typeof insertUploadLogSchema>;
+export type SecurityQuestion = typeof securityQuestions.$inferSelect;
+export type InsertSecurityQuestion = z.infer<typeof insertSecurityQuestionSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;

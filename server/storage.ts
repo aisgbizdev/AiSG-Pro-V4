@@ -30,17 +30,21 @@ export interface IStorage {
   deleteBranch(id: string): Promise<void>;
   
   getAllPositions(): Promise<Position[]>;
+  getPositionByCode(code: string): Promise<Position | undefined>;
   createPosition(position: InsertPosition): Promise<Position>;
   
   getAllEmployees(): Promise<any[]>;
   getEmployeeById(id: string): Promise<any | undefined>;
+  getEmployeeByCode(employeeCode: string): Promise<any | undefined>;
   createEmployee(employee: InsertEmployee): Promise<Employee>;
   updateEmployee(id: string, employee: Partial<InsertEmployee>): Promise<Employee>;
+  upsertEmployee(employee: any): Promise<Employee>;
   deleteEmployee(id: string): Promise<void>;
   
   getAllPerformances(): Promise<any[]>;
   getPerformancesByEmployeeId(employeeId: string): Promise<MonthlyPerformance[]>;
   createPerformance(performance: InsertMonthlyPerformance): Promise<MonthlyPerformance>;
+  upsertMonthlyPerformance(performance: any): Promise<MonthlyPerformance>;
   
   getAllAudits(): Promise<any[]>;
   getAuditById(id: string): Promise<Audit | undefined>;
@@ -49,6 +53,8 @@ export interface IStorage {
   
   getChatMessagesByAuditId(auditId: string): Promise<ChatMessage[]>;
   createChatMessage(message: InsertChatMessage): Promise<ChatMessage>;
+  
+  createUploadLog(log: any): Promise<any>;
   
   getDashboardStats(): Promise<any>;
   getZoneDistribution(): Promise<any>;
@@ -136,6 +142,11 @@ export class DBStorage implements IStorage {
     return await db.select().from(schema.positions).orderBy(schema.positions.level);
   }
 
+  async getPositionByCode(code: string): Promise<Position | undefined> {
+    const [position] = await db.select().from(schema.positions).where(eq(schema.positions.code, code));
+    return position;
+  }
+
   async createPosition(position: InsertPosition): Promise<Position> {
     const [created] = await db.insert(schema.positions).values(position).returning();
     return created;
@@ -206,6 +217,33 @@ export class DBStorage implements IStorage {
     return updated;
   }
 
+  async getEmployeeByCode(employeeCode: string): Promise<any | undefined> {
+    const [employee] = await db
+      .select()
+      .from(schema.employees)
+      .where(eq(schema.employees.employeeCode, employeeCode));
+    return employee;
+  }
+
+  async upsertEmployee(employee: any): Promise<Employee> {
+    const existing = await db
+      .select()
+      .from(schema.employees)
+      .where(eq(schema.employees.employeeCode, employee.employeeCode));
+
+    if (existing.length > 0) {
+      const [updated] = await db
+        .update(schema.employees)
+        .set(employee)
+        .where(eq(schema.employees.employeeCode, employee.employeeCode))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db.insert(schema.employees).values(employee).returning();
+      return created;
+    }
+  }
+
   async deleteEmployee(id: string): Promise<void> {
     await db.delete(schema.employees).where(eq(schema.employees.id, id));
   }
@@ -241,6 +279,37 @@ export class DBStorage implements IStorage {
   async createPerformance(performance: InsertMonthlyPerformance): Promise<MonthlyPerformance> {
     const [created] = await db.insert(schema.monthlyPerformances).values(performance).returning();
     return created;
+  }
+
+  async upsertMonthlyPerformance(performance: any): Promise<MonthlyPerformance> {
+    const existing = await db
+      .select()
+      .from(schema.monthlyPerformances)
+      .where(
+        and(
+          eq(schema.monthlyPerformances.employeeId, performance.employeeId),
+          eq(schema.monthlyPerformances.year, performance.year),
+          eq(schema.monthlyPerformances.month, performance.month)
+        )
+      );
+
+    if (existing.length > 0) {
+      const [updated] = await db
+        .update(schema.monthlyPerformances)
+        .set(performance)
+        .where(
+          and(
+            eq(schema.monthlyPerformances.employeeId, performance.employeeId),
+            eq(schema.monthlyPerformances.year, performance.year),
+            eq(schema.monthlyPerformances.month, performance.month)
+          )
+        )
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db.insert(schema.monthlyPerformances).values(performance).returning();
+      return created;
+    }
   }
 
   async getAllAudits(): Promise<any[]> {
@@ -294,6 +363,11 @@ export class DBStorage implements IStorage {
 
   async createChatMessage(message: InsertChatMessage): Promise<ChatMessage> {
     const [created] = await db.insert(schema.chatMessages).values(message).returning();
+    return created;
+  }
+
+  async createUploadLog(log: any): Promise<any> {
+    const [created] = await db.insert(schema.uploadLogs).values(log).returning();
     return created;
   }
 
