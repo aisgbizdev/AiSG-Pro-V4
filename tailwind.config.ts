@@ -10,8 +10,12 @@ export default {
         md: ".375rem", /* 6px */
         sm: ".1875rem", /* 3px */
       },
+      fontFamily: {
+        sans: ["Inter", "DM Sans", "sans-serif"],
+        serif: ["var(--font-serif)"],
+        mono: ["var(--font-mono)"],
+      },
       colors: {
-        // Flat / base colors (regular buttons)
         background: "hsl(var(--background) / <alpha-value>)",
         foreground: "hsl(var(--foreground) / <alpha-value>)",
         border: "hsl(var(--border) / <alpha-value>)",
@@ -81,11 +85,23 @@ export default {
           busy: "rgb(239 68 68)",
           offline: "rgb(156 163 175)",
         },
-      },
-      fontFamily: {
-        sans: ["var(--font-sans)"],
-        serif: ["var(--font-serif)"],
-        mono: ["var(--font-mono)"],
+        zone: {
+          success: {
+            DEFAULT: "rgb(16 185 129)",
+            light: "rgb(52 211 153)",
+            dark: "rgb(5 150 105)",
+          },
+          warning: {
+            DEFAULT: "rgb(245 158 11)",
+            light: "rgb(251 191 36)",
+            dark: "rgb(217 119 6)",
+          },
+          critical: {
+            DEFAULT: "rgb(239 68 68)",
+            light: "rgb(248 113 113)",
+            dark: "rgb(220 38 38)",
+          },
+        },
       },
       keyframes: {
         "accordion-down": {
