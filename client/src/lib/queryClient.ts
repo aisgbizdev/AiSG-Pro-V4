@@ -1,5 +1,23 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
+// Laravel backend URL - change to production URL when deploying
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
+
+// Token management
+const TOKEN_KEY = 'auth_token';
+
+export function setAuthToken(token: string) {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function getAuthToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function clearAuthToken() {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
@@ -12,11 +30,21 @@ export async function apiRequest(
   url: string,
   data?: unknown | undefined,
 ): Promise<Response> {
-  const res = await fetch(url, {
+  // Prepend API_BASE_URL if url starts with /api
+  const fullUrl = url.startsWith('/api') ? API_BASE_URL + url.replace('/api', '') : url;
+  
+  const headers: HeadersInit = data ? { "Content-Type": "application/json" } : {};
+  
+  // Add Authorization header if token exists
+  const token = getAuthToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  
+  const res = await fetch(fullUrl, {
     method,
-    headers: data ? { "Content-Type": "application/json" } : {},
+    headers,
     body: data ? JSON.stringify(data) : undefined,
-    credentials: "include",
   });
 
   await throwIfResNotOk(res);
@@ -29,8 +57,22 @@ export const getQueryFn: <T>(options: {
 }) => QueryFunction<T> =
   ({ on401: unauthorizedBehavior }) =>
   async ({ queryKey }) => {
-    const res = await fetch(queryKey.join("/") as string, {
-      credentials: "include",
+    // Build URL from queryKey
+    let url = queryKey.join("/") as string;
+    
+    // Prepend API_BASE_URL if url starts with /api
+    const fullUrl = url.startsWith('/api') ? API_BASE_URL + url.replace('/api', '') : url;
+    
+    const headers: HeadersInit = {};
+    
+    // Add Authorization header if token exists
+    const token = getAuthToken();
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    
+    const res = await fetch(fullUrl, {
+      headers,
     });
 
     if (unauthorizedBehavior === "returnNull" && res.status === 401) {

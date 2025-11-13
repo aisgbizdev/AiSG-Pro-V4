@@ -53,7 +53,14 @@ function AuthenticatedLayout() {
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      const { clearAuthToken } = await import("@/lib/queryClient");
+      await fetch("http://localhost:8000/api/auth/logout", { 
+        method: "POST",
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('auth_token')}`,
+        },
+      });
+      clearAuthToken();
       queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
       setLocation("/login");
     } catch (error) {

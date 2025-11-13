@@ -1,0 +1,71 @@
+services:
+  # React Frontend - Static Site
+  - type: web
+    name: aisg-frontend
+    runtime: static
+    buildCommand: cd client && npm install && npm run build
+    staticPublishPath: ./client/dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://aisg-backend.onrender.com/api
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  # Laravel Backend - Web Service
+  - type: web
+    name: aisg-backend
+    runtime: php
+    region: singapore
+    plan: starter
+    buildCommand: |
+      cd laravel-backend
+      composer install --prefer-dist --no-dev --optimize-autoloader
+      php artisan config:cache
+      php artisan route:cache
+      php artisan view:cache
+    startCommand: cd laravel-backend && php artisan serve --host=0.0.0.0 --port=10000
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_DEBUG
+        value: false
+      - key: APP_URL
+        value: https://aisg-backend.onrender.com
+      - key: DB_CONNECTION
+        value: pgsql
+      - key: DB_HOST
+        fromDatabase:
+          name: aisg-database
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: aisg-database
+          property: port
+      - key: DB_DATABASE
+        fromDatabase:
+          name: aisg-database
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: aisg-database
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: aisg-database
+          property: password
+      - key: SESSION_DRIVER
+        value: database
+      - key: CACHE_DRIVER
+        value: database
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+
+databases:
+  - name: aisg-database
+    databaseName: aisg_enterprise
+    user: aisg_user
+    plan: starter
