@@ -1,7 +1,25 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
-// Laravel backend URL - change to production URL when deploying
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000/api";
+// Laravel backend URL - auto-detect environment
+function getApiBaseUrl(): string {
+  // Production or custom API URL
+  if (import.meta.env.VITE_API_URL) {
+    return import.meta.env.VITE_API_URL;
+  }
+  
+  // Replit environment - use relative path with port
+  if (window.location.hostname.includes('replit')) {
+    // Get current hostname and replace port
+    const currentUrl = new URL(window.location.href);
+    currentUrl.port = '8000';
+    return `${currentUrl.protocol}//${currentUrl.hostname}:8000/api`;
+  }
+  
+  // Local development
+  return "http://localhost:8000/api";
+}
+
+const API_BASE_URL = getApiBaseUrl();
 
 // Token management
 const TOKEN_KEY = 'auth_token';
